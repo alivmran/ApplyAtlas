@@ -1,0 +1,27 @@
+{
+  "name": "applyatlas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ApplyAtlas — Dual-Track Career & Global Opportunity SaaS for Software Engineers",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"npm run dev -w @applyatlas/api\" \"npm run dev -w @applyatlas/web\"",
+    "dev:api": "npm run dev -w @applyatlas/api",
+    "dev:web": "npm run dev -w @applyatlas/web",
+    "build": "npm run build -w @applyatlas/shared && npm run build -w @applyatlas/api && npm run build -w @applyatlas/web",
+    "typecheck": "npm run typecheck -w @applyatlas/shared && npm run typecheck -w @applyatlas/api && npm run typecheck -w @applyatlas/web",
+    "test": "npm run test -w @applyatlas/api",
+    "db:generate": "npm run db:generate -w @applyatlas/api",
+    "db:push": "npm run db:push -w @applyatlas/api",
+    "db:migrate": "npm run db:migrate -w @applyatlas/api",
+    "db:seed": "npm run db:seed -w @applyatlas/api",
+    "design:detect": "npx impeccable detect apps/web/src"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "typescript": "^5.7.3"
+  }
+}
