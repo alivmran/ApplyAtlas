@@ -15,6 +15,8 @@ import {
   answerGroundedOpportunityQuestion,
   evaluateOpportunityFit,
 } from '../services/opportunity.service.js';
+import { DEV_CURATED_OPPORTUNITIES } from '../data/curated.js';
+import { isProd } from '../config/env.js';
 
 export const opportunitiesRouter = Router();
 
@@ -32,29 +34,42 @@ opportunitiesRouter.get(
         ? (req.query.trackType as 'STUDY' | 'SCHOLARSHIP' | 'WORK_VISA')
         : undefined;
 
-    const [opportunities, userRoadmaps] = await Promise.all([
-      prisma.opportunity.findMany({
-        where: {
-          ...(country ? { country: { contains: country, mode: 'insensitive' } } : {}),
-          ...(trackType ? { trackType } : {}),
-        },
-        orderBy: [{ country: 'asc' }, { deadline: 'asc' }],
-      }),
-      req.user
-        ? prisma.userRoadmap.findMany({ where: { userId: req.user.id } })
-        : Promise.resolve([]),
-    ]);
+    try {
+      const [opportunities, userRoadmaps] = await Promise.all([
+        prisma.opportunity.findMany({
+          where: {
+            ...(country ? { country: { contains: country, mode: 'insensitive' } } : {}),
+            ...(trackType ? { trackType } : {}),
+          },
+          orderBy: [{ country: 'asc' }, { deadline: 'asc' }],
+        }),
+        req.user
+          ? prisma.userRoadmap.findMany({ where: { userId: req.user.id } })
+          : Promise.resolve([]),
+      ]);
 
-    const roadmapMap = new Map(userRoadmaps.map((r) => [r.opportunityId, r]));
+      const roadmapMap = new Map(userRoadmaps.map((r) => [r.opportunityId, r]));
 
-    res.json({
-      opportunities: opportunities.map((o) => ({
-        ...o,
-        deadline: o.deadline?.toISOString() ?? null,
-        lastVerifiedAt: o.lastVerifiedAt.toISOString(),
-        savedRoadmap: roadmapMap.get(o.id) ?? null,
-      })),
-    });
+      res.json({
+        opportunities: opportunities.map((o) => ({
+          ...o,
+          deadline: o.deadline?.toISOString() ?? null,
+          lastVerifiedAt: o.lastVerifiedAt.toISOString(),
+          savedRoadmap: roadmapMap.get(o.id) ?? null,
+        })),
+      });
+    } catch (err) {
+      if (isProd) throw err;
+      const filtered = DEV_CURATED_OPPORTUNITIES.filter((o) => {
+        if (country && !o.country.toLowerCase().includes(country.toLowerCase())) return false;
+        if (trackType && o.trackType !== trackType) return false;
+        return true;
+      });
+      res.json({
+        devFallback: true,
+        opportunities: filtered.map((o) => ({ ...o, savedRoadmap: null })),
+      });
+    }
   })
 );
 
@@ -68,53 +83,83 @@ opportunitiesRouter.post(
   asyncHandler(async (req, res) => {
     const { country, trackType, cgpa, yearsOfExperience, ieltsScore, hasLanguageTest } = req.body;
 
-    const matches = await prisma.opportunity.findMany({
-      where: {
-        country: { contains: country, mode: 'insensitive' },
-        ...(trackType ? { trackType } : {}),
-      },
-      orderBy: { deadline: 'asc' },
-    });
+    try {
+      const matches = await prisma.opportunity.findMany({
+        where: {
+          country: { contains: country, mode: 'insensitive' },
+          ...(trackType ? { trackType } : {}),
+        },
+        orderBy: { deadline: 'asc' },
+      });
 
-    // If no exact country match, return all opportunities sorted by fit so users still get realistic options
-    const pool =
-      matches.length > 0
-        ? matches
-        : await prisma.opportunity.findMany({
-            where: trackType ? { trackType } : {},
-            orderBy: { country: 'asc' },
-          });
+      const pool =
+        matches.length > 0
+          ? matches
+          : await prisma.opportunity.findMany({
+              where: trackType ? { trackType } : {},
+              orderBy: { country: 'asc' },
+            });
 
-    const userRoadmaps = req.user
-      ? await prisma.userRoadmap.findMany({ where: { userId: req.user.id } })
-      : [];
-    const roadmapMap = new Map(userRoadmaps.map((r) => [r.opportunityId, r]));
+      const userRoadmaps = req.user
+        ? await prisma.userRoadmap.findMany({ where: { userId: req.user.id } })
+        : [];
+      const roadmapMap = new Map(userRoadmaps.map((r) => [r.opportunityId, r]));
 
-    const ranked = pool
-      .map((opp) => {
-        const fit = evaluateOpportunityFit(
-          {
-            title: opp.title,
-            country: opp.country,
-            eligibilityRules: opp.eligibilityRules as unknown as EligibilityRules,
-            checklistItems: opp.checklistItems as unknown as ChecklistItem[],
-          },
-          { cgpa, yearsOfExperience, ieltsScore, hasLanguageTest }
-        );
-        return {
+      const ranked = pool
+        .map((opp) => {
+          const fit = evaluateOpportunityFit(
+            {
+              title: opp.title,
+              country: opp.country,
+              eligibilityRules: opp.eligibilityRules as unknown as EligibilityRules,
+              checklistItems: opp.checklistItems as unknown as ChecklistItem[],
+            },
+            { cgpa, yearsOfExperience, ieltsScore, hasLanguageTest }
+          );
+          return {
+            ...opp,
+            deadline: opp.deadline?.toISOString() ?? null,
+            lastVerifiedAt: opp.lastVerifiedAt.toISOString(),
+            fit,
+            savedRoadmap: roadmapMap.get(opp.id) ?? null,
+          };
+        })
+        .sort((a, b) => b.fit.fitScore - a.fit.fitScore);
+
+      res.json({
+        exactCountryMatch: matches.length > 0,
+        results: ranked,
+      });
+    } catch (err) {
+      if (isProd) throw err;
+      const matches = DEV_CURATED_OPPORTUNITIES.filter(
+        (o) =>
+          o.country.toLowerCase().includes(country.toLowerCase()) &&
+          (!trackType || o.trackType === trackType)
+      );
+      const pool =
+        matches.length > 0
+          ? matches
+          : DEV_CURATED_OPPORTUNITIES.filter((o) => !trackType || o.trackType === trackType);
+      const ranked = pool
+        .map((opp) => ({
           ...opp,
-          deadline: opp.deadline?.toISOString() ?? null,
-          lastVerifiedAt: opp.lastVerifiedAt.toISOString(),
-          fit,
-          savedRoadmap: roadmapMap.get(opp.id) ?? null,
-        };
-      })
-      .sort((a, b) => b.fit.fitScore - a.fit.fitScore);
+          fit: evaluateOpportunityFit(opp, {
+            cgpa,
+            yearsOfExperience,
+            ieltsScore,
+            hasLanguageTest,
+          }),
+          savedRoadmap: null,
+        }))
+        .sort((a, b) => b.fit.fitScore - a.fit.fitScore);
 
-    res.json({
-      exactCountryMatch: matches.length > 0,
-      results: ranked,
-    });
+      res.json({
+        devFallback: true,
+        exactCountryMatch: matches.length > 0,
+        results: ranked,
+      });
+    }
   })
 );
 
@@ -206,52 +251,67 @@ opportunitiesRouter.get(
   optionalAuth,
   asyncHandler(async (req, res) => {
     const id = String(req.params.id);
-    const opp = await prisma.opportunity.findFirst({
-      where: { OR: [{ id }, { slug: id }] },
-    });
-    if (!opp) {
-      throw new AppError(404, 'Opportunity not found.', 'OPPORTUNITY_NOT_FOUND');
-    }
-
-    const [roadmap, profile] = await Promise.all([
-      req.user
-        ? prisma.userRoadmap.findUnique({
-            where: { userId_opportunityId: { userId: req.user.id, opportunityId: opp.id } },
-          })
-        : Promise.resolve(null),
-      req.user
-        ? prisma.masterProfile.findUnique({ where: { userId: req.user.id } })
-        : Promise.resolve(null),
-    ]);
-
-    const lang = (profile?.languageTest as { test?: string; score?: string } | null) ?? null;
-    const parsedIelts =
-      lang?.test === 'IELTS' && lang.score ? Number.parseFloat(lang.score) : undefined;
-
-    const fit = evaluateOpportunityFit(
-      {
-        title: opp.title,
-        country: opp.country,
-        eligibilityRules: opp.eligibilityRules as unknown as EligibilityRules,
-        checklistItems: opp.checklistItems as unknown as ChecklistItem[],
-      },
-      {
-        cgpa: profile?.cgpa ?? undefined,
-        yearsOfExperience: profile?.yearsOfExperience ?? 0,
-        ieltsScore: parsedIelts && !Number.isNaN(parsedIelts) ? parsedIelts : undefined,
-        hasLanguageTest: Boolean(lang && lang.test !== 'NONE'),
+    try {
+      const opp = await prisma.opportunity.findFirst({
+        where: { OR: [{ id }, { slug: id }] },
+      });
+      if (!opp) {
+        throw new AppError(404, 'Opportunity not found.', 'OPPORTUNITY_NOT_FOUND');
       }
-    );
 
-    res.json({
-      opportunity: {
-        ...opp,
-        deadline: opp.deadline?.toISOString() ?? null,
-        lastVerifiedAt: opp.lastVerifiedAt.toISOString(),
-      },
-      fit,
-      savedRoadmap: roadmap,
-    });
+      const [roadmap, profile] = await Promise.all([
+        req.user
+          ? prisma.userRoadmap.findUnique({
+              where: { userId_opportunityId: { userId: req.user.id, opportunityId: opp.id } },
+            })
+          : Promise.resolve(null),
+        req.user
+          ? prisma.masterProfile.findUnique({ where: { userId: req.user.id } })
+          : Promise.resolve(null),
+      ]);
+
+      const lang = (profile?.languageTest as { test?: string; score?: string } | null) ?? null;
+      const parsedIelts =
+        lang?.test === 'IELTS' && lang.score ? Number.parseFloat(lang.score) : undefined;
+
+      const fit = evaluateOpportunityFit(
+        {
+          title: opp.title,
+          country: opp.country,
+          eligibilityRules: opp.eligibilityRules as unknown as EligibilityRules,
+          checklistItems: opp.checklistItems as unknown as ChecklistItem[],
+        },
+        {
+          cgpa: profile?.cgpa ?? undefined,
+          yearsOfExperience: profile?.yearsOfExperience ?? 0,
+          ieltsScore: parsedIelts && !Number.isNaN(parsedIelts) ? parsedIelts : undefined,
+          hasLanguageTest: Boolean(lang && lang.test !== 'NONE'),
+        }
+      );
+
+      res.json({
+        opportunity: {
+          ...opp,
+          deadline: opp.deadline?.toISOString() ?? null,
+          lastVerifiedAt: opp.lastVerifiedAt.toISOString(),
+        },
+        fit,
+        savedRoadmap: roadmap,
+      });
+    } catch (err) {
+      if (isProd || err instanceof AppError) throw err;
+      const opp = DEV_CURATED_OPPORTUNITIES.find((o) => o.id === id || o.slug === id);
+      if (!opp) {
+        throw new AppError(404, 'Opportunity not found.', 'OPPORTUNITY_NOT_FOUND');
+      }
+      const fit = evaluateOpportunityFit(opp, { hasLanguageTest: false });
+      res.json({
+        devFallback: true,
+        opportunity: opp,
+        fit,
+        savedRoadmap: null,
+      });
+    }
   })
 );
 

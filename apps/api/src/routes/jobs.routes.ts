@@ -13,6 +13,8 @@ import { validateBody, validateQuery } from '../middleware/validate.js';
 import { AppError, asyncHandler } from '../middleware/errorHandler.js';
 import { extractJobPayload } from '../services/extractor.service.js';
 import { computeMatchScores } from '../services/matching.service.js';
+import { DEV_CURATED_JOBS } from '../data/curated.js';
+import { isProd } from '../config/env.js';
 
 export const jobsRouter = Router();
 
@@ -107,47 +109,86 @@ jobsRouter.get(
       ];
     }
 
-    const [total, items, profile] = await Promise.all([
-      prisma.job.count({ where }),
-      prisma.job.findMany({
-        where,
-        orderBy: [{ postedAt: 'desc' }, { createdAt: 'desc' }],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      req.user
-        ? prisma.masterProfile.findUnique({ where: { userId: req.user.id } })
-        : Promise.resolve(null),
-    ]);
+    try {
+      const [total, items, profile] = await Promise.all([
+        prisma.job.count({ where }),
+        prisma.job.findMany({
+          where,
+          orderBy: [{ postedAt: 'desc' }, { createdAt: 'desc' }],
+          skip: (page - 1) * limit,
+          take: limit,
+        }),
+        req.user
+          ? prisma.masterProfile.findUnique({ where: { userId: req.user.id } })
+          : Promise.resolve(null),
+      ]);
 
-    const profileInput = profile ? toProfileInput(profile) : null;
-    const jobs = items.map((job) => ({
-      ...job,
-      postedAt: job.postedAt.toISOString(),
-      createdAt: job.createdAt.toISOString(),
-      matchScores: profileInput
-        ? computeMatchScores({
-            profile: profileInput,
-            job: {
-              title: job.title,
-              stack: job.stack,
-              city: job.city,
-              rawJD: job.rawJD,
-              realismBadge: job.realismBadge,
-            },
-          })
-        : null,
-    }));
+      const profileInput = profile ? toProfileInput(profile) : null;
+      const jobs = items.map((job) => ({
+        ...job,
+        postedAt: job.postedAt.toISOString(),
+        createdAt: job.createdAt.toISOString(),
+        matchScores: profileInput
+          ? computeMatchScores({
+              profile: profileInput,
+              job: {
+                title: job.title,
+                stack: job.stack,
+                city: job.city,
+                rawJD: job.rawJD,
+                realismBadge: job.realismBadge,
+              },
+            })
+          : null,
+      }));
 
-    res.json({
-      jobs,
-      pagination: {
-        page,
-        limit,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / limit)),
-      },
-    });
+      res.json({
+        jobs,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+      });
+    } catch (err) {
+      if (isProd) throw err;
+      const filtered = DEV_CURATED_JOBS.filter((j) => {
+        if (badge && j.realismBadge !== badge) return false;
+        if (stack && !j.stack.includes(stack)) return false;
+        if (
+          city &&
+          !j.city.toLowerCase().includes(city.toLowerCase()) &&
+          !j.workMode.toLowerCase().includes(city.toLowerCase())
+        ) {
+          return false;
+        }
+        if (
+          freshnessDays &&
+          new Date(j.postedAt).getTime() < Date.now() - freshnessDays * 86400 * 1000
+        ) {
+          return false;
+        }
+        if (
+          q &&
+          !`${j.title} ${j.company} ${j.rawJD}`.toLowerCase().includes(q.toLowerCase())
+        ) {
+          return false;
+        }
+        return true;
+      });
+      const sliced = filtered.slice((page - 1) * limit, page * limit);
+      res.json({
+        jobs: sliced.map((j) => ({ ...j, matchScores: null })),
+        devFallback: true,
+        pagination: {
+          page,
+          limit,
+          total: filtered.length,
+          totalPages: Math.max(1, Math.ceil(filtered.length / limit)),
+        },
+      });
+    }
   })
 );
 

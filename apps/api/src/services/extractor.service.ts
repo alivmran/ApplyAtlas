@@ -161,7 +161,9 @@ export async function extractJobPayload(input: {
   let realismReason: string;
   let stack: string[];
 
-  const existingCache = await prisma.jdCache.findUnique({ where: { jdHash } });
+  const existingCache = await prisma.jdCache
+    .findUnique({ where: { jdHash } })
+    .catch(() => null);
   if (existingCache && existingCache.expiresAt > new Date()) {
     cached = true;
     realismBadge = existingCache.realismBadge;
