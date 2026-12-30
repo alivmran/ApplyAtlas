@@ -4,8 +4,8 @@
 **Editorial Precision Utility** — a warm alabaster/ink paper-and-instrument palette with high legibility for long-form resumes, side-by-side diffs, and international visa checklists, paired with a cohesive dark studio theme.
 
 ## Modes
-- **Persuade (`/`):** Editorial serif display typography (`Instrument Serif`), asymmetric hero + live Progressive Onboarding workbench, concrete before/after diff proof, restrained hierarchy.
-- **Operate (`/dashboard`, `/jobs`, `/profile`, `/applications`, `/applications/[id]`, `/opportunities`, `/opportunities/[id]`, `/settings`):** Single crisp sans-serif (`Plus Jakarta Sans`) on fixed rem steps, tabular monospace (`IBM Plex Mono`, `tabular-nums`) strictly for scores, quotas, deadlines, and technical metadata.
+- **Persuade (`/`):** Crisp geometric sans-serif (`DM Sans`) with tight display tracking, centered spacious hero + interactive tabbed product preview frame, restrained hierarchy.
+- **Operate (`/dashboard`, `/jobs`, `/profile`, `/applications`, `/applications/[id]`, `/opportunities`, `/opportunities/[id]`, `/settings`):** Single clean sans-serif (`DM Sans`) on fixed rem steps, tabular monospace (`IBM Plex Mono`, `tabular-nums`) strictly for scores, quotas, deadlines, and technical metadata.
 
 ## Core Tokens (`apps/web/src/app/globals.css`)
 | Token | Light | Dark | Role |

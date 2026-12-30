@@ -104,6 +104,17 @@ export default function LoginPage() {
             </button>
           </form>
 
+          <button
+            type="button"
+            onClick={() => {
+              setEmail('demo@applyatlas.app');
+              setPassword('ApplyAtlas2026!');
+            }}
+            className="btn-secondary w-full rounded-md py-2 text-xs font-medium"
+          >
+            Fill seeded demo account (demo@applyatlas.app)
+          </button>
+
           <div className="relative py-1">
             <div className="border-t" style={{ borderColor: 'var(--border-hairline)' }} />
           </div>

@@ -35,6 +35,21 @@ export function errorHandler(
     return;
   }
 
+  const errName = err instanceof Error ? err.name : '';
+  const errMsg = err instanceof Error ? err.message : '';
+  if (
+    errName === 'PrismaClientInitializationError' ||
+    errMsg.includes("Can't reach database server") ||
+    errMsg.includes('ECONNREFUSED')
+  ) {
+    res.status(503).json({
+      error:
+        'Database is not running yet. Start Docker Desktop (`docker compose up -d`) or add a Neon DATABASE_URL in .env.',
+      code: 'DATABASE_UNAVAILABLE',
+    });
+    return;
+  }
+
   console.error('[ApplyAtlas API Error]', err);
   res.status(500).json({
     error: 'An unexpected server error occurred. Your draft has not been discarded.',

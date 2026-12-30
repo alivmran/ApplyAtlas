@@ -13,5 +13,5 @@ ApplyAtlas is a dual-track career and global opportunity SaaS built for software
 
 ## Aesthetic Direction (Pinned by User)
 - **Editorial Precision Utility:** Light-first warm alabaster paper canvas (`#F8F6F1`) with deep slate ink (`#14161A`), subtle warm stone hairlines (`#E4E0D8`), refined forest-teal primary accent (`#14534B`), warm ochre/amber highlight (`#B45309`), and a full cohesive Dark Mode (`#111316` canvas, `#ECEAE4` ink).
-- **Typography:** Display serif (`Instrument Serif` / `Newsreader`), UI sans (`Plus Jakarta Sans`), and tabular monospace (`IBM Plex Mono`) for scores, quotas, deadlines, and diff metadata.
+- **Typography:** Clean geometric sans-serif (`DM Sans`) across all headings and UI, plus tabular monospace (`IBM Plex Mono`) strictly for scores, quotas, deadlines, and diff metadata.
 - **Anti-Patterns Strictly Forbidden:** No purple/cyan AI gradients, no glowing neon glassmorphism, no generic bento card soup, no bouncing/confetti gimmicks, no ungrounded hype copy.
